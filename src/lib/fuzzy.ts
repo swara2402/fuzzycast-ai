@@ -1,9 +1,25 @@
-// Fuzzy logic engine for weather prediction
+/**
+ * FUZZY LOGIC INFERENCE ENGINE (Mamdani Model)
+ * -------------------------------------------
+ * This engine implements a Mamdani-style Fuzzy Inference System (FIS).
+ * It maps numerical environmental inputs to linguistic variables and 
+ * uses a rule-base to predict weather outcomes.
+ * 
+ * Soft Computing Concepts Implemented:
+ * 1. Fuzzification: Mapping crisp inputs to fuzzy sets.
+ * 2. Rule Base: Knowledge representation using IF-THEN linguistic rules.
+ * 3. Fuzzy Operators: Using Minimum T-Norm for intersection (AND).
+ * 4. Inference Engine: Rule evaluation and implication.
+ * 5. Defuzzification (Simplified): Categorical normalization of rule firing strengths.
+ */
 
 export type FuzzyInputs = { temperature: number; humidity: number; windSpeed: number };
 export type WeatherClass = "Sunny" | "Cloudy" | "Rainy";
 
-// Triangular membership function
+/**
+ * TRIANGULAR MEMBERSHIP FUNCTION (TMF)
+ * Represents "Medium" categories where peak membership is at 'b'.
+ */
 const tri = (x: number, a: number, b: number, c: number): number => {
   if (x <= a || x >= c) return 0;
   if (x === b) return 1;
@@ -11,7 +27,10 @@ const tri = (x: number, a: number, b: number, c: number): number => {
   return (c - x) / (c - b);
 };
 
-// Trapezoidal for edges
+/**
+ * TRAPEZOIDAL MEMBERSHIP FUNCTION (TrMF)
+ * Used for "Low" and "High" extremes to represent saturation.
+ */
 const trap = (x: number, a: number, b: number, c: number, d: number): number => {
   if (x <= a || x >= d) return 0;
   if (x >= b && x <= c) return 1;
@@ -19,6 +38,9 @@ const trap = (x: number, a: number, b: number, c: number, d: number): number => 
   return (d - x) / (d - c);
 };
 
+/**
+ * LINGUISTIC VARIABLES & FUZZY SETS (Fuzzification)
+ */
 export const tempMembership = (t: number) => ({
   Low: trap(t, -5, 0, 10, 18),
   Medium: tri(t, 14, 22, 30),
@@ -41,9 +63,17 @@ export type Rule = {
   id: number;
   text: string;
   output: WeatherClass;
+  /**
+   * T-Norm Operator (Intersection)
+   * We use the "Min" operator for the AND connection in the antecedent.
+   */
   evaluate: (t: ReturnType<typeof tempMembership>, h: ReturnType<typeof humidityMembership>, w: ReturnType<typeof windMembership>) => number;
 };
 
+/**
+ * FUZZY RULE BASE
+ * Knowledge encoded as heuristics derived from meteorological patterns.
+ */
 export const RULES: Rule[] = [
   { id: 1, text: "IF Temp is High AND Humidity is Low THEN Sunny", output: "Sunny", evaluate: (t, h) => Math.min(t.High, h.Low) },
   { id: 2, text: "IF Temp is Medium AND Humidity is Low AND Wind is Slow THEN Sunny", output: "Sunny", evaluate: (t, h, w) => Math.min(t.Medium, h.Low, w.Slow) },
@@ -63,7 +93,11 @@ export type PredictionResult = {
   activeRules: { id: number; strength: number }[];
 };
 
+/**
+ * INFERENCE ENGINE: Aggregation & Defuzzification
+ */
 export const predictWeather = (inputs: FuzzyInputs): PredictionResult => {
+  // 1. Fuzzification
   const t = tempMembership(inputs.temperature);
   const h = humidityMembership(inputs.humidity);
   const w = windMembership(inputs.windSpeed);
@@ -71,12 +105,15 @@ export const predictWeather = (inputs: FuzzyInputs): PredictionResult => {
   const scores: Record<WeatherClass, number> = { Sunny: 0, Cloudy: 0, Rainy: 0 };
   const activeRules: { id: number; strength: number }[] = [];
 
+  // 2. Rule Evaluation (Firing Strengths)
   RULES.forEach((rule) => {
     const strength = rule.evaluate(t, h, w);
     activeRules.push({ id: rule.id, strength });
+    // Aggregation using Max (OR) for overlapping rules for same output
     if (strength > scores[rule.output]) scores[rule.output] = strength;
   });
 
+  // 3. Normalization (Simplified Defuzzification)
   const total = scores.Sunny + scores.Cloudy + scores.Rainy || 1;
   const normalized = {
     Sunny: scores.Sunny / total,
@@ -90,8 +127,10 @@ export const predictWeather = (inputs: FuzzyInputs): PredictionResult => {
     if (normalized[k] > max) { max = normalized[k]; weather = k; }
   });
 
+  // Confidence calculation based on raw rule firing and normalized distribution
   const topRaw = Math.max(scores.Sunny, scores.Cloudy, scores.Rainy);
-  const confidence = Math.round(Math.min(1, topRaw * 0.6 + max * 0.6) * 100);
+  const confidence = Math.round(Math.min(1, topRaw * 0.6 + max * 0.4) * 100);
 
   return { weather, confidence, scores: normalized, activeRules };
 };
+
